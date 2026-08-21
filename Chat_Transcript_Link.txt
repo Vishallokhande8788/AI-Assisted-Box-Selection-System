@@ -1,0 +1,1 @@
+Chat_Transcript_Link = "https://chatgpt.com/share/6a87dc80-268c-83ee-8493-e7e1eb709c65"
