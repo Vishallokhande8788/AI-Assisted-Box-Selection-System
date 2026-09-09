@@ -37,8 +37,8 @@ CSRF_TRUSTED_ORIGINS = [
     "http://127.0.0.1:8000",
     "https://*.github.dev",
     "https://*.app.github.dev",
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
+    # "http://localhost:5173",
+    # "http://127.0.0.1:5173",
 ]
 
 
@@ -57,6 +57,8 @@ INSTALLED_APPS = [
     "rest_framework",
     "box_app",
 ]
+
+CORS_ALLOW_ALL_ORIGINS = True
 
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",

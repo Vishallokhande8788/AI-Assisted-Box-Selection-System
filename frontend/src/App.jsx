@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "./App.css";
 
-const API_URL = "http://127.0.0.1:8000";
+const API_URL = "";
 
 function App() {
   const [products, setProducts] = useState([]);
@@ -12,26 +12,51 @@ function App() {
 
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
 
+  const [apiConnected, setApiConnected] = useState(false);
+  const [loadingProducts, setLoadingProducts] = useState(true);
+  const [loadingRecommendation, setLoadingRecommendation] =
+    useState(false);
+
+  // Check backend and load products
   useEffect(() => {
-    fetch(`${API_URL}/api/products/`)
-      .then((response) => {
+    const loadProducts = async () => {
+      try {
+        setLoadingProducts(true);
+
+        const response = await fetch(
+          `${API_URL}/api/products/`
+        );
+
         if (!response.ok) {
-          throw new Error("Products API is not available.");
+          throw new Error("API unavailable");
         }
 
-        return response.json();
-      })
-      .then((data) => {
+        const data = await response.json();
+
         setProducts(data);
-      })
-      .catch(() => {
+        setApiConnected(true);
+        setError("");
+      } catch (error) {
+        setApiConnected(false);
+
         setError(
-          "Unable to load products. Please make sure the Django backend is running."
+          "Unable to connect to the backend. Please make sure Django is running."
         );
-      });
+      } finally {
+        setLoadingProducts(false);
+      }
+    };
+
+    loadProducts();
   }, []);
+
+  const totalQuantity = useMemo(() => {
+    return items.reduce(
+      (total, item) => total + item.quantity,
+      0
+    );
+  }, [items]);
 
   const addItem = () => {
     if (!selectedProduct) {
@@ -56,7 +81,8 @@ function App() {
           item.product === productId
             ? {
                 ...item,
-                quantity: item.quantity + Number(quantity),
+                quantity:
+                  item.quantity + Number(quantity),
               }
             : item
         )
@@ -79,27 +105,34 @@ function App() {
 
   const removeItem = (productId) => {
     setItems(
-      items.filter((item) => item.product !== productId)
+      items.filter(
+        (item) => item.product !== productId
+      )
     );
 
     setResult(null);
+    setError("");
   };
 
   const getProductName = (productId) => {
     const product = products.find(
-      (product) => product.id === productId
+      (item) => item.id === productId
     );
 
-    return product ? product.name : "Unknown Product";
+    return product
+      ? product.name
+      : "Unknown Product";
   };
 
   const recommendBox = async () => {
     if (items.length === 0) {
-      setError("Please add at least one product.");
+      setError(
+        "Add at least one product before continuing."
+      );
       return;
     }
 
-    setLoading(true);
+    setLoadingRecommendation(true);
     setError("");
     setResult(null);
 
@@ -108,9 +141,11 @@ function App() {
         `${API_URL}/api/orders/recommend-box/`,
         {
           method: "POST",
+
           headers: {
             "Content-Type": "application/json",
           },
+
           body: JSON.stringify({
             items: items,
           }),
@@ -121,176 +156,583 @@ function App() {
 
       if (!response.ok) {
         setError(
-          data.message || "No suitable box was found."
+          data.message ||
+            "No suitable box was found."
         );
+
         return;
       }
 
       setResult(data);
     } catch (error) {
+      setApiConnected(false);
+
       setError(
-        "Unable to connect to the backend. Please make sure the Django server is running."
+        "Unable to connect to the backend. Please try again."
       );
     } finally {
-      setLoading(false);
+      setLoadingRecommendation(false);
     }
   };
 
   return (
-    <div className="app">
+    <div className="app-shell">
 
-      <header className="header">
-        <div>
-          <h1>📦 Box Selector</h1>
-          <p>Smart Shipping Box Recommendation System</p>
+      {/* SIDEBAR */}
+
+      <aside className="sidebar">
+
+        <div className="brand">
+
+          <div className="brand-icon">
+            B
+          </div>
+
+          <div>
+            <div className="brand-name">
+              BoxFlow
+            </div>
+
+            <div className="brand-subtitle">
+              Fulfillment Platform
+            </div>
+          </div>
+
         </div>
-      </header>
 
-      <main className="container">
+        <nav className="navigation">
 
-        <section className="card">
-          <h2>Create Order</h2>
+          <div className="nav-item active">
+            <span>▣</span>
+            Box Recommendation
+          </div>
 
-          <div className="form-row">
+          <div className="nav-item">
+            <span>□</span>
+            Orders
+          </div>
 
-            <div className="form-group">
-              <label>Product</label>
+          <div className="nav-item">
+            <span>◫</span>
+            Inventory
+          </div>
 
-              <select
-                value={selectedProduct}
-                onChange={(e) =>
-                  setSelectedProduct(e.target.value)
-                }
-              >
-                <option value="">
-                  Select Product
-                </option>
+          <div className="nav-item">
+            <span>⚙</span>
+            Settings
+          </div>
 
-                {products.map((product) => (
-                  <option
-                    key={product.id}
-                    value={product.id}
-                  >
-                    {product.name}
-                  </option>
-                ))}
-              </select>
+        </nav>
+
+        <div className="sidebar-footer">
+
+          <div
+            className={`system-status ${
+              apiConnected
+                ? "online"
+                : "offline"
+            }`}
+          >
+
+            <span className="status-dot"></span>
+
+            <div>
+
+              <strong>
+                {apiConnected
+                  ? "System Online"
+                  : "System Offline"}
+              </strong>
+
+              <small>
+                {apiConnected
+                  ? "API connected"
+                  : "API unavailable"}
+              </small>
+
             </div>
-
-            <div className="form-group">
-              <label>Quantity</label>
-
-              <input
-                type="number"
-                min="1"
-                value={quantity}
-                onChange={(e) =>
-                  setQuantity(Number(e.target.value))
-                }
-              />
-            </div>
-
-            <button
-              className="add-btn"
-              onClick={addItem}
-            >
-              + Add Product
-            </button>
 
           </div>
-        </section>
 
-        <section className="card">
+          <div className="version">
+            BoxFlow v1.0
+          </div>
 
-          <h2>Order Items</h2>
+        </div>
 
-          {items.length === 0 ? (
-            <div className="empty">
-              No products added yet.
+      </aside>
+
+      {/* MAIN CONTENT */}
+
+      <main className="main-content">
+
+        {/* TOP BAR */}
+
+        <header className="topbar">
+
+          <div>
+
+            <div className="breadcrumb">
+              Fulfillment / Box Recommendation
             </div>
-          ) : (
-            <div className="items">
 
-              {items.map((item) => (
-                <div
-                  className="item"
-                  key={item.product}
-                >
-                  <div>
-                    <strong>
-                      {getProductName(item.product)}
-                    </strong>
+            <h1>
+              Box Recommendation
+            </h1>
 
-                    <span>
-                      Quantity: {item.quantity}
-                    </span>
-                  </div>
+            <p>
+              Find the most efficient shipping box
+              for your order.
+            </p>
 
-                  <button
-                    className="remove-btn"
-                    onClick={() =>
-                      removeItem(item.product)
+          </div>
+
+          <div
+            className={`topbar-status ${
+              apiConnected
+                ? "connected"
+                : "disconnected"
+            }`}
+          >
+
+            <span className="status-dot"></span>
+
+            {apiConnected
+              ? "Connected"
+              : "Disconnected"}
+
+          </div>
+
+        </header>
+
+        {/* DASHBOARD */}
+
+        <section className="dashboard">
+
+          {/* LEFT COLUMN */}
+
+          <div className="left-column">
+
+            {/* CREATE ORDER */}
+
+            <div className="card">
+
+              <div className="card-header">
+
+                <div>
+
+                  <h2>
+                    Create Order
+                  </h2>
+
+                  <p>
+                    Add products and quantities
+                    to build your order.
+                  </p>
+
+                </div>
+
+                <div className="step-number">
+                  01
+                </div>
+
+              </div>
+
+              <div className="form-grid">
+
+                <div className="field">
+
+                  <label>
+                    Product
+                  </label>
+
+                  <select
+                    value={selectedProduct}
+                    onChange={(e) =>
+                      setSelectedProduct(
+                        e.target.value
+                      )
+                    }
+                    disabled={
+                      loadingProducts ||
+                      !apiConnected
                     }
                   >
-                    Remove
-                  </button>
+
+                    <option value="">
+                      {loadingProducts
+                        ? "Loading products..."
+                        : !apiConnected
+                        ? "API unavailable"
+                        : "Select a product"}
+                    </option>
+
+                    {products.map(
+                      (product) => (
+                        <option
+                          key={product.id}
+                          value={product.id}
+                        >
+                          {product.name}
+                        </option>
+                      )
+                    )}
+
+                  </select>
+
                 </div>
-              ))}
+
+                <div className="field">
+
+                  <label>
+                    Quantity
+                  </label>
+
+                  <div className="quantity-control">
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setQuantity(
+                          Math.max(
+                            1,
+                            quantity - 1
+                          )
+                        )
+                      }
+                    >
+                      −
+                    </button>
+
+                    <span>
+                      {quantity}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setQuantity(
+                          quantity + 1
+                        )
+                      }
+                    >
+                      +
+                    </button>
+
+                  </div>
+
+                </div>
+
+                <button
+                  className="add-button"
+                  onClick={addItem}
+                  disabled={!apiConnected}
+                >
+
+                  <span>
+                    +
+                  </span>
+
+                  Add Product
+
+                </button>
+
+              </div>
 
             </div>
-          )}
 
-          {error && (
-            <div className="error">
-              {error}
+            {/* ORDER ITEMS */}
+
+            <div className="card">
+
+              <div className="card-header">
+
+                <div>
+
+                  <h2>
+                    Order Items
+                  </h2>
+
+                  <p>
+                    Products currently included
+                    in this order.
+                  </p>
+
+                </div>
+
+                <div className="items-count">
+                  {totalQuantity} items
+                </div>
+
+              </div>
+
+              {items.length === 0 ? (
+
+                <div className="empty-state">
+
+                  <div className="empty-icon">
+                    □
+                  </div>
+
+                  <h3>
+                    No products added
+                  </h3>
+
+                  <p>
+                    Select a product above to
+                    start building your order.
+                  </p>
+
+                </div>
+
+              ) : (
+
+                <div className="order-list">
+
+                  {items.map((item) => (
+
+                    <div
+                      className="order-item"
+                      key={item.product}
+                    >
+
+                      <div className="product-icon">
+                        {getProductName(
+                          item.product
+                        )
+                          .charAt(0)
+                          .toUpperCase()}
+                      </div>
+
+                      <div className="product-info">
+
+                        <strong>
+                          {getProductName(
+                            item.product
+                          )}
+                        </strong>
+
+                        <span>
+                          Product ID #
+                          {item.product}
+                        </span>
+
+                      </div>
+
+                      <div className="item-quantity">
+                        × {item.quantity}
+                      </div>
+
+                      <button
+                        className="remove-button"
+                        onClick={() =>
+                          removeItem(
+                            item.product
+                          )
+                        }
+                      >
+                        Remove
+                      </button>
+
+                    </div>
+
+                  ))}
+
+                </div>
+
+              )}
+
+              {error && (
+
+                <div className="error-message">
+
+                  <span>
+                    !
+                  </span>
+
+                  {error}
+
+                </div>
+
+              )}
+
+              <button
+                className="recommend-button"
+                onClick={recommendBox}
+                disabled={
+                  loadingRecommendation ||
+                  items.length === 0 ||
+                  !apiConnected
+                }
+              >
+
+                {loadingRecommendation ? (
+
+                  <>
+                    <span className="spinner"></span>
+                    Calculating best box...
+                  </>
+
+                ) : (
+
+                  <>
+                    Recommend Best Box
+                    <span>→</span>
+                  </>
+
+                )}
+
+              </button>
+
             </div>
-          )}
 
-          <button
-            className="recommend-btn"
-            onClick={recommendBox}
-            disabled={loading}
-          >
-            {loading
-              ? "Finding Best Box..."
-              : "📦 Recommend Best Box"}
-          </button>
+          </div>
+
+          {/* RIGHT COLUMN */}
+
+          <div className="right-column">
+
+            {result &&
+            result.recommended_box ? (
+
+              <div className="recommendation-card">
+
+                <div className="recommendation-top">
+
+                  <div className="success-badge">
+                    ✓
+                  </div>
+
+                  <span>
+                    BEST MATCH
+                  </span>
+
+                </div>
+
+                <h2>
+                  {
+                    result
+                      .recommended_box
+                      .name
+                  }
+                </h2>
+
+                <p className="recommendation-description">
+                  This box is the most
+                  cost-efficient suitable
+                  option for your order.
+                </p>
+
+                <div className="box-visual">
+
+                  <div className="box-shape">
+
+                    <div className="box-front"></div>
+
+                    <div className="box-top"></div>
+
+                    <div className="box-side"></div>
+
+                  </div>
+
+                </div>
+
+                <div className="price-section">
+
+                  <span>
+                    Estimated box cost
+                  </span>
+
+                  <strong>
+                    ₹
+                    {
+                      result
+                        .recommended_box
+                        .cost
+                    }
+                  </strong>
+
+                </div>
+
+                <div className="result-message">
+
+                  <span>
+                    ✓
+                  </span>
+
+                  {result.message}
+
+                </div>
+
+              </div>
+
+            ) : (
+
+              <div className="placeholder-card">
+
+                <div className="placeholder-icon">
+                  📦
+                </div>
+
+                <h2>
+                  Your recommendation
+                </h2>
+
+                <p>
+                  Add products and click
+                  <strong>
+                    {" "}
+                    Recommend Best Box{" "}
+                  </strong>
+                  to calculate the optimal
+                  shipping box.
+                </p>
+
+                <div className="placeholder-line"></div>
+
+                <div className="placeholder-row">
+
+                  <span>
+                    Selection criteria
+                  </span>
+
+                  <strong>
+                    Cost + Fit
+                  </strong>
+
+                </div>
+
+                <div className="placeholder-row">
+
+                  <span>
+                    Orientation check
+                  </span>
+
+                  <strong>
+                    6 orientations
+                  </strong>
+
+                </div>
+
+              </div>
+
+            )}
+
+          </div>
 
         </section>
 
-        {result && result.recommended_box && (
-          <section className="result-card">
+        <footer className="footer">
 
-            <div className="success-icon">
-              ✓
-            </div>
+          <span>
+            BoxFlow Fulfillment Platform
+          </span>
 
-            <h2>Recommended Box</h2>
+          <span>
+            Smart packaging optimization
+          </span>
 
-            <p>{result.message}</p>
-
-            <div className="box-details">
-
-              <div>
-                <span>Box Name</span>
-
-                <strong>
-                  {result.recommended_box.name}
-                </strong>
-              </div>
-
-              <div>
-                <span>Box Cost</span>
-
-                <strong>
-                  ₹{result.recommended_box.cost}
-                </strong>
-              </div>
-
-            </div>
-
-          </section>
-        )}
+        </footer>
 
       </main>
 
