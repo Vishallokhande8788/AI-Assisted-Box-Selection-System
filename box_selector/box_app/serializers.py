@@ -1,33 +1,44 @@
-
 from rest_framework import serializers
 
-from .models import Order, OrderItem
 
-class OrderItemSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = OrderItem
-        fields = ["product", "quantity"]
+class ManualOrderItemSerializer(serializers.Serializer):
 
-
-class OrderSerializer(serializers.ModelSerializer):
-    items = OrderItemSerializer(
-        source="orderitem_set",
-        many=True
+    name = serializers.CharField(
+        max_length=100
     )
 
-    class Meta:
-        model = Order
-        fields = ["id", "items"]
+    length_cm = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=0.01
+    )
 
-    def create(self, validated_data):
-        items_data = validated_data.pop("orderitem_set", [])
+    width_cm = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=0.01
+    )
 
-        order = Order.objects.create(**validated_data)
+    height_cm = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=0.01
+    )
 
-        for item_data in items_data:
-            OrderItem.objects.create(
-                order=order,
-                **item_data
-            )
+    weight_kg = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=3,
+        min_value=0.001
+    )
 
-        return order
+    quantity = serializers.IntegerField(
+        min_value=1
+    )
+
+
+class ManualOrderSerializer(serializers.Serializer):
+
+    items = ManualOrderItemSerializer(
+        many=True,
+        allow_empty=False
+    )

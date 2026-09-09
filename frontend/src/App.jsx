@@ -4,136 +4,274 @@ import "./App.css";
 const API_URL = "";
 
 function App() {
-  const [products, setProducts] = useState([]);
-  const [items, setItems] = useState([]);
+  const [apiConnected, setApiConnected] = useState(false);
 
-  const [selectedProduct, setSelectedProduct] = useState("");
+  const [name, setName] = useState("");
+  const [length, setLength] = useState("");
+  const [width, setWidth] = useState("");
+  const [height, setHeight] = useState("");
+  const [weight, setWeight] = useState("");
   const [quantity, setQuantity] = useState(1);
 
+  const [items, setItems] = useState([]);
+
   const [result, setResult] = useState(null);
+
   const [error, setError] = useState("");
 
-  const [apiConnected, setApiConnected] = useState(false);
-  const [loadingProducts, setLoadingProducts] = useState(true);
-  const [loadingRecommendation, setLoadingRecommendation] =
-    useState(false);
+  const [loading, setLoading] = useState(false);
 
-  // Check backend and load products
-  useEffect(() => {
-    const loadProducts = async () => {
-      try {
-        setLoadingProducts(true);
+  /*
+   * ----------------------------------------
+   * API HEALTH
+   * ----------------------------------------
+   */
 
-        const response = await fetch(
-          `${API_URL}/api/products/`
-        );
+  const checkApiStatus = async () => {
+    try {
+      const response = await fetch(
+        `${API_URL}/api/health/`
+      );
 
-        if (!response.ok) {
-          throw new Error("API unavailable");
-        }
-
-        const data = await response.json();
-
-        setProducts(data);
-        setApiConnected(true);
-        setError("");
-      } catch (error) {
-        setApiConnected(false);
-
-        setError(
-          "Unable to connect to the backend. Please make sure Django is running."
-        );
-      } finally {
-        setLoadingProducts(false);
+      if (!response.ok) {
+        throw new Error();
       }
-    };
 
-    loadProducts();
+      setApiConnected(true);
+    } catch {
+      setApiConnected(false);
+    }
+  };
+
+  useEffect(() => {
+    checkApiStatus();
+
+    const interval = setInterval(
+      checkApiStatus,
+      5000
+    );
+
+    return () => clearInterval(interval);
   }, []);
 
-  const totalQuantity = useMemo(() => {
+  /*
+   * ----------------------------------------
+   * AUTOMATIC VOLUME
+   * ----------------------------------------
+   */
+
+  const productVolume = useMemo(() => {
+    const l = Number(length);
+    const w = Number(width);
+    const h = Number(height);
+
+    if (
+      !l ||
+      !w ||
+      !h ||
+      l <= 0 ||
+      w <= 0 ||
+      h <= 0
+    ) {
+      return 0;
+    }
+
+    return l * w * h;
+  }, [length, width, height]);
+
+  /*
+   * ----------------------------------------
+   * ORDER CALCULATIONS
+   * ----------------------------------------
+   */
+
+  const totalWeight = useMemo(() => {
     return items.reduce(
-      (total, item) => total + item.quantity,
+      (total, item) =>
+        total +
+        Number(item.weight_kg) *
+          item.quantity,
       0
     );
   }, [items]);
 
-  const addItem = () => {
-    if (!selectedProduct) {
-      setError("Please select a product.");
-      return;
-    }
-
-    if (quantity < 1) {
-      setError("Quantity must be at least 1.");
-      return;
-    }
-
-    const productId = Number(selectedProduct);
-
-    const existingItem = items.find(
-      (item) => item.product === productId
+  const totalVolume = useMemo(() => {
+    return items.reduce(
+      (total, item) =>
+        total +
+        Number(item.volume_cm3) *
+          item.quantity,
+      0
     );
+  }, [items]);
 
-    if (existingItem) {
-      setItems(
-        items.map((item) =>
-          item.product === productId
-            ? {
-                ...item,
-                quantity:
-                  item.quantity + Number(quantity),
-              }
-            : item
-        )
+  const totalQuantity = useMemo(() => {
+    return items.reduce(
+      (total, item) =>
+        total + item.quantity,
+      0
+    );
+  }, [items]);
+
+  /*
+   * ----------------------------------------
+   * ADD PRODUCT
+   * ----------------------------------------
+   */
+
+  const addProduct = () => {
+    setError("");
+
+    if (!apiConnected) {
+      setError(
+        "Backend API is disconnected."
       );
-    } else {
-      setItems([
-        ...items,
-        {
-          product: productId,
-          quantity: Number(quantity),
-        },
-      ]);
+      return;
     }
 
-    setSelectedProduct("");
+    if (!name.trim()) {
+      setError(
+        "Please enter a product name."
+      );
+      return;
+    }
+
+    if (
+      !length ||
+      !width ||
+      !height ||
+      !weight
+    ) {
+      setError(
+        "Please enter all product dimensions and weight."
+      );
+      return;
+    }
+
+    if (
+      Number(length) <= 0 ||
+      Number(width) <= 0 ||
+      Number(height) <= 0 ||
+      Number(weight) <= 0
+    ) {
+      setError(
+        "Dimensions and weight must be greater than zero."
+      );
+      return;
+    }
+
+    const newItem = {
+      id: Date.now(),
+
+      name: name.trim(),
+
+      length_cm: Number(length),
+      width_cm: Number(width),
+      height_cm: Number(height),
+
+      weight_kg: Number(weight),
+
+      quantity: Number(quantity),
+
+      volume_cm3: productVolume,
+    };
+
+    setItems([
+      ...items,
+      newItem,
+    ]);
+
+    setName("");
+    setLength("");
+    setWidth("");
+    setHeight("");
+    setWeight("");
     setQuantity(1);
-    setError("");
+
     setResult(null);
   };
 
-  const removeItem = (productId) => {
+  /*
+   * ----------------------------------------
+   * REMOVE ITEM
+   * ----------------------------------------
+   */
+
+  const removeItem = (id) => {
     setItems(
       items.filter(
-        (item) => item.product !== productId
+        (item) => item.id !== id
       )
     );
 
     setResult(null);
-    setError("");
   };
 
-  const getProductName = (productId) => {
-    const product = products.find(
-      (item) => item.id === productId
+  /*
+   * ----------------------------------------
+   * QUANTITY
+   * ----------------------------------------
+   */
+
+  const increaseQuantity = (id) => {
+    setItems(
+      items.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              quantity:
+                item.quantity + 1,
+            }
+          : item
+      )
     );
 
-    return product
-      ? product.name
-      : "Unknown Product";
+    setResult(null);
   };
 
+  const decreaseQuantity = (id) => {
+    setItems(
+      items.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              quantity:
+                Math.max(
+                  1,
+                  item.quantity - 1
+                ),
+            }
+          : item
+      )
+    );
+
+    setResult(null);
+  };
+
+  /*
+   * ----------------------------------------
+   * RECOMMEND BOX
+   * ----------------------------------------
+   */
+
   const recommendBox = async () => {
-    if (items.length === 0) {
+    setError("");
+
+    if (!apiConnected) {
       setError(
-        "Add at least one product before continuing."
+        "Backend API is disconnected."
       );
       return;
     }
 
-    setLoadingRecommendation(true);
-    setError("");
+    if (items.length === 0) {
+      setError(
+        "Please add at least one product."
+      );
+      return;
+    }
+
+    setLoading(true);
     setResult(null);
 
     try {
@@ -143,37 +281,73 @@ function App() {
           method: "POST",
 
           headers: {
-            "Content-Type": "application/json",
+            "Content-Type":
+              "application/json",
           },
 
           body: JSON.stringify({
-            items: items,
+            items: items.map((item) => ({
+              name: item.name,
+
+              length_cm:
+                item.length_cm,
+
+              width_cm:
+                item.width_cm,
+
+              height_cm:
+                item.height_cm,
+
+              weight_kg:
+                item.weight_kg,
+
+              quantity:
+                item.quantity,
+            })),
           }),
         }
       );
 
-      const data = await response.json();
+      const data =
+        await response.json();
 
       if (!response.ok) {
-        setError(
-          data.message ||
-            "No suitable box was found."
-        );
-
+        setResult(data);
         return;
       }
 
       setResult(data);
-    } catch (error) {
+
+      setApiConnected(true);
+
+    } catch {
       setApiConnected(false);
 
       setError(
-        "Unable to connect to the backend. Please try again."
+        "Unable to connect to backend API."
       );
     } finally {
-      setLoadingRecommendation(false);
+      setLoading(false);
     }
   };
+
+  /*
+   * ----------------------------------------
+   * CLEAR
+   * ----------------------------------------
+   */
+
+  const clearOrder = () => {
+    setItems([]);
+    setResult(null);
+    setError("");
+  };
+
+  /*
+   * ----------------------------------------
+   * RENDER
+   * ----------------------------------------
+   */
 
   return (
     <div className="app-shell">
@@ -184,23 +358,25 @@ function App() {
 
         <div className="brand">
 
-          <div className="brand-icon">
+          <div className="brand-logo">
             B
           </div>
 
           <div>
-            <div className="brand-name">
-              BoxFlow
-            </div>
+            <h2>BoxFlow</h2>
 
-            <div className="brand-subtitle">
+            <p>
               Fulfillment Platform
-            </div>
+            </p>
           </div>
 
         </div>
 
-        <nav className="navigation">
+        <nav className="sidebar-nav">
+
+          <div className="nav-section-title">
+            WORKSPACE
+          </div>
 
           <div className="nav-item active">
             <span>▣</span>
@@ -208,12 +384,12 @@ function App() {
           </div>
 
           <div className="nav-item">
-            <span>□</span>
+            <span>◫</span>
             Orders
           </div>
 
           <div className="nav-item">
-            <span>◫</span>
+            <span>▤</span>
             Inventory
           </div>
 
@@ -224,56 +400,46 @@ function App() {
 
         </nav>
 
-        <div className="sidebar-footer">
+        <div
+          className={`system-status ${
+            apiConnected
+              ? "online"
+              : "offline"
+          }`}
+        >
 
-          <div
-            className={`system-status ${
-              apiConnected
-                ? "online"
-                : "offline"
-            }`}
-          >
+          <span className="status-dot"></span>
 
-            <span className="status-dot"></span>
+          <div>
 
-            <div>
+            <strong>
+              {apiConnected
+                ? "System Online"
+                : "System Offline"}
+            </strong>
 
-              <strong>
-                {apiConnected
-                  ? "System Online"
-                  : "System Offline"}
-              </strong>
+            <small>
+              {apiConnected
+                ? "Django API connected"
+                : "API unavailable"}
+            </small>
 
-              <small>
-                {apiConnected
-                  ? "API connected"
-                  : "API unavailable"}
-              </small>
-
-            </div>
-
-          </div>
-
-          <div className="version">
-            BoxFlow v1.0
           </div>
 
         </div>
 
       </aside>
 
-      {/* MAIN CONTENT */}
+      {/* MAIN */}
 
       <main className="main-content">
-
-        {/* TOP BAR */}
 
         <header className="topbar">
 
           <div>
 
             <div className="breadcrumb">
-              Fulfillment / Box Recommendation
+              Workspace / Box Recommendation
             </div>
 
             <h1>
@@ -281,8 +447,8 @@ function App() {
             </h1>
 
             <p>
-              Find the most efficient shipping box
-              for your order.
+              Enter product dimensions and find
+              the most suitable shipping box.
             </p>
 
           </div>
@@ -298,171 +464,241 @@ function App() {
             <span className="status-dot"></span>
 
             {apiConnected
-              ? "Connected"
-              : "Disconnected"}
+              ? "API Connected"
+              : "API Disconnected"}
 
           </div>
 
         </header>
 
-        {/* DASHBOARD */}
+        <section className="dashboard-grid">
 
-        <section className="dashboard">
-
-          {/* LEFT COLUMN */}
+          {/* LEFT */}
 
           <div className="left-column">
 
-            {/* CREATE ORDER */}
+            {/* PRODUCT FORM */}
 
-            <div className="card">
+            <section className="card">
 
               <div className="card-header">
 
                 <div>
 
+                  <span className="eyebrow">
+                    PRODUCT DETAILS
+                  </span>
+
                   <h2>
-                    Create Order
+                    Add Product
                   </h2>
 
                   <p>
-                    Add products and quantities
-                    to build your order.
+                    Enter the actual product
+                    dimensions and weight.
                   </p>
 
                 </div>
 
-                <div className="step-number">
-                  01
+              </div>
+
+              <div className="form-group">
+
+                <label>
+                  Product Name
+                </label>
+
+                <input
+                  type="text"
+                  placeholder="Example: Laptop"
+                  value={name}
+                  onChange={(e) =>
+                    setName(e.target.value)
+                  }
+                />
+
+              </div>
+
+              <div className="dimension-title">
+                Product Dimensions
+              </div>
+
+              <div className="dimension-grid">
+
+                <div className="form-group">
+
+                  <label>
+                    Length (cm)
+                  </label>
+
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="40"
+                    value={length}
+                    onChange={(e) =>
+                      setLength(e.target.value)
+                    }
+                  />
+
+                </div>
+
+                <div className="form-group">
+
+                  <label>
+                    Width (cm)
+                  </label>
+
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="30"
+                    value={width}
+                    onChange={(e) =>
+                      setWidth(e.target.value)
+                    }
+                  />
+
+                </div>
+
+                <div className="form-group">
+
+                  <label>
+                    Height (cm)
+                  </label>
+
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="10"
+                    value={height}
+                    onChange={(e) =>
+                      setHeight(e.target.value)
+                    }
+                  />
+
                 </div>
 
               </div>
 
-              <div className="form-grid">
+              <div className="form-row">
 
-                <div className="field">
+                <div className="form-group">
 
                   <label>
-                    Product
+                    Weight (kg)
                   </label>
 
-                  <select
-                    value={selectedProduct}
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.001"
+                    placeholder="2.5"
+                    value={weight}
                     onChange={(e) =>
-                      setSelectedProduct(
-                        e.target.value
-                      )
+                      setWeight(e.target.value)
                     }
-                    disabled={
-                      loadingProducts ||
-                      !apiConnected
-                    }
-                  >
-
-                    <option value="">
-                      {loadingProducts
-                        ? "Loading products..."
-                        : !apiConnected
-                        ? "API unavailable"
-                        : "Select a product"}
-                    </option>
-
-                    {products.map(
-                      (product) => (
-                        <option
-                          key={product.id}
-                          value={product.id}
-                        >
-                          {product.name}
-                        </option>
-                      )
-                    )}
-
-                  </select>
+                  />
 
                 </div>
 
-                <div className="field">
+                <div className="form-group">
 
                   <label>
                     Quantity
                   </label>
 
-                  <div className="quantity-control">
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setQuantity(
-                          Math.max(
-                            1,
-                            quantity - 1
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={quantity}
+                    onChange={(e) =>
+                      setQuantity(
+                        Math.max(
+                          1,
+                          Number(
+                            e.target.value
                           )
                         )
-                      }
-                    >
-                      −
-                    </button>
-
-                    <span>
-                      {quantity}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setQuantity(
-                          quantity + 1
-                        )
-                      }
-                    >
-                      +
-                    </button>
-
-                  </div>
+                      )
+                    }
+                  />
 
                 </div>
 
-                <button
-                  className="add-button"
-                  onClick={addItem}
-                  disabled={!apiConnected}
-                >
+              </div>
+
+              {/* AUTOMATIC VOLUME */}
+
+              <div className="volume-preview">
+
+                <div>
 
                   <span>
-                    +
+                    Automatic Volume
                   </span>
 
-                  Add Product
+                  <strong>
+                    {productVolume > 0
+                      ? productVolume.toFixed(2)
+                      : "—"}{" "}
+                    cm³
+                  </strong>
 
-                </button>
+                </div>
+
+                <div className="volume-equation">
+
+                  {length || "L"} ×{" "}
+                  {width || "W"} ×{" "}
+                  {height || "H"}
+
+                </div>
 
               </div>
 
-            </div>
+              <button
+                className="secondary-button"
+                onClick={addProduct}
+                disabled={!apiConnected}
+              >
+                + Add Product
+              </button>
 
-            {/* ORDER ITEMS */}
+            </section>
 
-            <div className="card">
+            {/* ORDER */}
+
+            <section className="card">
 
               <div className="card-header">
 
                 <div>
 
+                  <span className="eyebrow">
+                    CURRENT ORDER
+                  </span>
+
                   <h2>
                     Order Items
                   </h2>
 
-                  <p>
-                    Products currently included
-                    in this order.
-                  </p>
-
                 </div>
 
-                <div className="items-count">
-                  {totalQuantity} items
-                </div>
+                {items.length > 0 && (
+
+                  <button
+                    className="clear-button"
+                    onClick={clearOrder}
+                  >
+                    Clear All
+                  </button>
+
+                )}
 
               </div>
 
@@ -471,7 +707,7 @@ function App() {
                 <div className="empty-state">
 
                   <div className="empty-icon">
-                    □
+                    +
                   </div>
 
                   <h3>
@@ -479,8 +715,8 @@ function App() {
                   </h3>
 
                   <p>
-                    Select a product above to
-                    start building your order.
+                    Enter product details above
+                    to build your shipping order.
                   </p>
 
                 </div>
@@ -493,45 +729,94 @@ function App() {
 
                     <div
                       className="order-item"
-                      key={item.product}
+                      key={item.id}
                     >
 
                       <div className="product-icon">
-                        {getProductName(
-                          item.product
-                        )
+                        {item.name
                           .charAt(0)
                           .toUpperCase()}
                       </div>
 
-                      <div className="product-info">
+                      <div className="order-item-info">
 
                         <strong>
-                          {getProductName(
-                            item.product
-                          )}
+                          {item.name}
                         </strong>
 
                         <span>
-                          Product ID #
-                          {item.product}
+                          {item.length_cm} ×{" "}
+                          {item.width_cm} ×{" "}
+                          {item.height_cm} cm
+                          {" · "}
+                          {item.weight_kg} kg
                         </span>
+
+                        <small>
+                          Volume:{" "}
+                          {item.volume_cm3.toFixed(
+                            2
+                          )}{" "}
+                          cm³
+                        </small>
 
                       </div>
 
                       <div className="item-quantity">
-                        × {item.quantity}
+
+                        <button
+                          onClick={() =>
+                            decreaseQuantity(
+                              item.id
+                            )
+                          }
+                        >
+                          −
+                        </button>
+
+                        <span>
+                          {item.quantity}
+                        </span>
+
+                        <button
+                          onClick={() =>
+                            increaseQuantity(
+                              item.id
+                            )
+                          }
+                        >
+                          +
+                        </button>
+
+                      </div>
+
+                      <div className="item-total">
+
+                        <strong>
+                          {(
+                            item.weight_kg *
+                            item.quantity
+                          ).toFixed(2)}{" "}
+                          kg
+                        </strong>
+
+                        <span>
+                          {(
+                            item.volume_cm3 *
+                            item.quantity
+                          ).toFixed(2)}{" "}
+                          cm³
+                        </span>
+
                       </div>
 
                       <button
                         className="remove-button"
                         onClick={() =>
-                          removeItem(
-                            item.product
-                          )
+                          removeItem(item.id)
                         }
                       >
-                        Remove
+                        ×
                       </button>
 
                     </div>
@@ -542,94 +827,127 @@ function App() {
 
               )}
 
-              {error && (
+              {items.length > 0 && (
 
-                <div className="error-message">
+                <div className="order-summary">
 
-                  <span>
-                    !
-                  </span>
+                  <div>
 
-                  {error}
+                    <span>
+                      Total Weight
+                    </span>
+
+                    <strong>
+                      {totalWeight.toFixed(2)}
+                      {" kg"}
+                    </strong>
+
+                  </div>
+
+                  <div>
+
+                    <span>
+                      Total Volume
+                    </span>
+
+                    <strong>
+                      {totalVolume.toFixed(2)}
+                      {" cm³"}
+                    </strong>
+
+                  </div>
+
+                  <div>
+
+                    <span>
+                      Total Quantity
+                    </span>
+
+                    <strong>
+                      {totalQuantity}
+                    </strong>
+
+                  </div>
 
                 </div>
 
               )}
 
+              {error && (
+
+                <div className="error-message">
+                  {error}
+                </div>
+
+              )}
+
               <button
-                className="recommend-button"
+                className="primary-button"
                 onClick={recommendBox}
                 disabled={
-                  loadingRecommendation ||
+                  !apiConnected ||
                   items.length === 0 ||
-                  !apiConnected
+                  loading
                 }
               >
 
-                {loadingRecommendation ? (
-
-                  <>
-                    <span className="spinner"></span>
-                    Calculating best box...
-                  </>
-
-                ) : (
-
-                  <>
-                    Recommend Best Box
-                    <span>→</span>
-                  </>
-
-                )}
+                {loading
+                  ? "Checking Available Boxes..."
+                  : "Find Best Shipping Box →"}
 
               </button>
 
-            </div>
+            </section>
 
           </div>
 
-          {/* RIGHT COLUMN */}
+          {/* RIGHT */}
 
           <div className="right-column">
 
-            {result &&
-            result.recommended_box ? (
+            {result?.success ? (
 
-              <div className="recommendation-card">
+              <section className="recommendation-card">
 
                 <div className="recommendation-top">
 
-                  <div className="success-badge">
-                    ✓
+                  <div>
+
+                    <span className="eyebrow">
+                      BEST MATCH
+                    </span>
+
+                    <h2>
+                      {
+                        result
+                          .recommended_box
+                          .name
+                      }
+                    </h2>
+
+                    <p>
+                      Suitable based on product
+                      dimensions, weight, volume
+                      and box cost.
+                    </p>
+
                   </div>
 
-                  <span>
-                    BEST MATCH
-                  </span>
+                  <div className="success-badge">
+                    ✓ Available
+                  </div>
 
                 </div>
-
-                <h2>
-                  {
-                    result
-                      .recommended_box
-                      .name
-                  }
-                </h2>
-
-                <p className="recommendation-description">
-                  This box is the most
-                  cost-efficient suitable
-                  option for your order.
-                </p>
 
                 <div className="box-visual">
 
                   <div className="box-shape">
 
-                    <div className="box-front"></div>
-
                     <div className="box-top"></div>
+
+                    <div className="box-front">
+                      BOX
+                    </div>
 
                     <div className="box-side"></div>
 
@@ -637,10 +955,10 @@ function App() {
 
                 </div>
 
-                <div className="price-section">
+                <div className="price-card">
 
                   <span>
-                    Estimated box cost
+                    Box Cost
                   </span>
 
                   <strong>
@@ -654,24 +972,249 @@ function App() {
 
                 </div>
 
-                <div className="result-message">
+                <div className="details-section">
 
-                  <span>
-                    ✓
-                  </span>
+                  <h3>
+                    Box Specifications
+                  </h3>
 
-                  {result.message}
+                  <div className="spec-grid">
+
+                    <div className="spec-card">
+
+                      <span>
+                        Internal Dimensions
+                      </span>
+
+                      <strong>
+                        {
+                          result
+                            .recommended_box
+                            .dimensions
+                            .length_cm
+                        }{" "}
+                        ×{" "}
+                        {
+                          result
+                            .recommended_box
+                            .dimensions
+                            .width_cm
+                        }{" "}
+                        ×{" "}
+                        {
+                          result
+                            .recommended_box
+                            .dimensions
+                            .height_cm
+                        }{" "}
+                        cm
+                      </strong>
+
+                    </div>
+
+                    <div className="spec-card">
+
+                      <span>
+                        Box Volume
+                      </span>
+
+                      <strong>
+                        {
+                          result
+                            .recommended_box
+                            .volume_cm3
+                        }{" "}
+                        cm³
+                      </strong>
+
+                    </div>
+
+                    <div className="spec-card">
+
+                      <span>
+                        Max Weight
+                      </span>
+
+                      <strong>
+                        {
+                          result
+                            .recommended_box
+                            .max_weight_kg
+                        }{" "}
+                        kg
+                      </strong>
+
+                    </div>
+
+                    <div className="spec-card">
+
+                      <span>
+                        Utilization
+                      </span>
+
+                      <strong>
+                        {
+                          result
+                            .recommended_box
+                            .utilization_percent
+                        }%
+                      </strong>
+
+                    </div>
+
+                  </div>
 
                 </div>
 
-              </div>
+                <div className="details-section">
+
+                  <h3>
+                    Order Analysis
+                  </h3>
+
+                  <div className="analysis-list">
+
+                    <div>
+                      <span>
+                        Total Weight
+                      </span>
+
+                      <strong>
+                        {
+                          result
+                            .order_summary
+                            .total_weight_kg
+                        }{" "}
+                        kg
+                      </strong>
+                    </div>
+
+                    <div>
+                      <span>
+                        Total Volume
+                      </span>
+
+                      <strong>
+                        {
+                          result
+                            .order_summary
+                            .total_volume_cm3
+                        }{" "}
+                        cm³
+                      </strong>
+                    </div>
+
+                    <div>
+                      <span>
+                        Products
+                      </span>
+
+                      <strong>
+                        {
+                          result
+                            .order_summary
+                            .item_count
+                        }
+                      </strong>
+                    </div>
+
+                  </div>
+
+                </div>
+
+                <div className="recommendation-message">
+
+                  <span>✓</span>
+
+                  <p>
+                    {result.message}
+                  </p>
+
+                </div>
+
+              </section>
+
+            ) : result && !result.success ? (
+
+              <section className="no-box-card">
+
+                <div className="no-box-icon">
+                  !
+                </div>
+
+                <span className="eyebrow">
+                  NO MATCH
+                </span>
+
+                <h2>
+                  No Suitable Box
+                </h2>
+
+                <p>
+                  {result.message}
+                </p>
+
+                <div className="failed-summary">
+
+                  <div>
+
+                    <span>
+                      Required Weight
+                    </span>
+
+                    <strong>
+                      {
+                        result
+                          .order_summary
+                          ?.total_weight_kg
+                      }{" "}
+                      kg
+                    </strong>
+
+                  </div>
+
+                  <div>
+
+                    <span>
+                      Required Volume
+                    </span>
+
+                    <strong>
+                      {
+                        result
+                          .order_summary
+                          ?.total_volume_cm3
+                      }{" "}
+                      cm³
+                    </strong>
+
+                  </div>
+
+                </div>
+
+                <div className="suggestion-box">
+
+                  <strong>
+                    What can you do?
+                  </strong>
+
+                  <p>
+                    Reduce the product quantity
+                    or use a smaller product.
+                    You can also add a larger box
+                    to the box inventory.
+                  </p>
+
+                </div>
+
+              </section>
 
             ) : (
 
-              <div className="placeholder-card">
+              <section className="empty-recommendation">
 
-                <div className="placeholder-icon">
-                  📦
+                <div className="recommendation-placeholder-icon">
+                  ◇
                 </div>
 
                 <h2>
@@ -679,42 +1222,57 @@ function App() {
                 </h2>
 
                 <p>
-                  Add products and click
-                  <strong>
-                    {" "}
-                    Recommend Best Box{" "}
-                  </strong>
-                  to calculate the optimal
-                  shipping box.
+                  Enter actual product dimensions
+                  and weight. The system will
+                  automatically calculate volume
+                  and find the best available box.
                 </p>
 
-                <div className="placeholder-line"></div>
+                <div className="logic-preview">
 
-                <div className="placeholder-row">
+                  <div>
+                    <span>
+                      01
+                    </span>
 
-                  <span>
-                    Selection criteria
-                  </span>
+                    <p>
+                      Enter product dimensions
+                    </p>
+                  </div>
 
-                  <strong>
-                    Cost + Fit
-                  </strong>
+                  <div>
+                    <span>
+                      02
+                    </span>
+
+                    <p>
+                      Volume is calculated automatically
+                    </p>
+                  </div>
+
+                  <div>
+                    <span>
+                      03
+                    </span>
+
+                    <p>
+                      Check weight and dimensions
+                    </p>
+                  </div>
+
+                  <div>
+                    <span>
+                      04
+                    </span>
+
+                    <p>
+                      Select lowest-cost suitable box
+                    </p>
+                  </div>
 
                 </div>
 
-                <div className="placeholder-row">
-
-                  <span>
-                    Orientation check
-                  </span>
-
-                  <strong>
-                    6 orientations
-                  </strong>
-
-                </div>
-
-              </div>
+              </section>
 
             )}
 
@@ -725,11 +1283,11 @@ function App() {
         <footer className="footer">
 
           <span>
-            BoxFlow Fulfillment Platform
+            BoxFlow · AI-Assisted Box Selection System
           </span>
 
           <span>
-            Smart packaging optimization
+            Django REST API · React · SQLite
           </span>
 
         </footer>
