@@ -22,3 +22,23 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("box_app.urls")),
 ]
+from django.contrib import admin
+from django.http import JsonResponse
+from django.urls import path, include
+
+
+def home(request):
+    return JsonResponse({
+        "message": "Box Selector API is running.",
+        "frontend": "http://localhost:5173/",
+        "products_api": "/api/products/",
+        "recommend_box_api": "/api/orders/recommend-box/",
+        "admin": "/admin/",
+    })
+
+
+urlpatterns = [
+    path("", home, name="home"),
+    path("admin/", admin.site.urls),
+    path("api/", include("box_app.urls")),
+]

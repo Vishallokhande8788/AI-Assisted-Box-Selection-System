@@ -1,6 +1,7 @@
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from rest_framework import status
+from .models import Product
 
 from .models import Order
 from .serializers import OrderSerializer
@@ -46,3 +47,16 @@ def recommend_box_api(request):
         },
         status=status.HTTP_200_OK,
     )
+@api_view(["GET"])
+def product_list(request):
+    products = Product.objects.all()
+
+    data = []
+
+    for product in products:
+        data.append({
+            "id": product.id,
+            "name": product.name,
+        })
+
+    return Response(data)
